@@ -1,0 +1,87 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}KinderCare{% endblock %} — KinderCare System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&family=Baloo+2:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+<!-- ── Sidebar ── -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">🌈</div>
+    <div class="logo-text">
+      KinderCare
+      <span>Management System</span>
+    </div>
+  </div>
+
+  <nav class="sidebar-nav">
+    <div class="nav-section-label">Overview</div>
+    <a href="/" class="nav-item">
+      <div class="nav-icon">🏠</div>
+      <span>Dashboard</span>
+    </a>
+
+    <div class="nav-section-label">Management</div>
+    <a href="/children/" class="nav-item">
+      <div class="nav-icon">👶</div>
+      <span>Children</span>
+    </a>
+    <a href="/groups/" class="nav-item">
+      <div class="nav-icon">🧩</div>
+      <span>Groups</span>
+    </a>
+    <a href="/staff/" class="nav-item">
+      <div class="nav-icon">👩‍🏫</div>
+      <span>Staff</span>
+    </a>
+    <a href="/attendance/" class="nav-item">
+      <div class="nav-icon">✅</div>
+      <span>Attendance</span>
+    </a>
+
+    <div class="nav-section-label">Info</div>
+    <a href="/announcements/" class="nav-item">
+      <div class="nav-icon">📢</div>
+      <span>Announcements</span>
+    </a>
+    <a href="/menu/" class="nav-item">
+      <div class="nav-icon">🍽️</div>
+      <span>Weekly Menu</span>
+    </a>
+  </nav>
+
+  <div class="sidebar-footer">
+    © 2024 KinderCare
+  </div>
+</aside>
+
+<!-- ── Main ── -->
+<div class="main">
+  <header class="topbar">
+    <div class="topbar-title">{% block topbar_title %}<span>Kinder</span>Care{% endblock %}</div>
+    <div class="topbar-right">
+      <div class="topbar-date" id="topbar-date"></div>
+      <div class="topbar-avatar">👩‍💼</div>
+    </div>
+  </header>
+
+  <main class="content">
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<div id="toast-container" class="toast-container"></div>
+
+<script src="{% static 'js/app.js' %}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

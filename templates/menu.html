@@ -1,0 +1,192 @@
+{% extends 'base.html' %}
+{% block title %}Weekly Menu{% endblock %}
+{% block topbar_title %}<span>Weekly</span> Menu{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Weekly Menu 🍽️</h1><p>Plan and manage the weekly food menu for children.</p></div>
+  <button class="btn btn-primary" onclick="openModal('modal-menu')">✏️ Edit Menu</button>
+</div>
+
+<!-- Today highlight -->
+<div id="today-menu-card" style="margin-bottom:24px"></div>
+
+<!-- Full week table -->
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">Full Week Schedule 📅</span>
+  </div>
+  <div class="menu-table-wrapper">
+    <table class="menu-table">
+      <thead>
+        <tr>
+          <th style="text-align:left">Day</th>
+          <th>🍳 Breakfast</th>
+          <th>🍲 Lunch</th>
+          <th>🍎 Snack</th>
+          <th>🍵 Dinner</th>
+        </tr>
+      </thead>
+      <tbody id="menu-tbody">
+        <tr><td colspan="5"><div class="loading"><div class="spinner"></div> Loading…</div></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal-overlay" id="modal-menu">
+  <div class="modal" style="max-width:620px">
+    <div class="modal-header">
+      <span class="modal-title">Edit Weekly Menu</span>
+      <button class="modal-close" onclick="closeModal('modal-menu')">✕</button>
+    </div>
+    <form id="form-menu">
+      <div id="menu-form-days"></div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-menu')">Cancel</button>
+        <button type="submit" class="btn btn-primary">💾 Save All Days</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const DAYS = [
+  { id: 1, name: 'Monday',    emoji: '🌅' },
+  { id: 2, name: 'Tuesday',   emoji: '🌤' },
+  { id: 3, name: 'Wednesday', emoji: '⛅' },
+  { id: 4, name: 'Thursday',  emoji: '🌦' },
+  { id: 5, name: 'Friday',    emoji: '🌈' },
+];
+
+const DAY_COLORS = ['#FEE2E2','#FEF9C3','#DCFCE7','#DBEAFE','#EDE9FE'];
+const DAY_BORDER = ['var(--primary)','var(--accent-dark)','var(--green)','var(--blue)','var(--purple)'];
+
+let menuData = {};
+
+function todayDayNum() {
+  const d = new Date().getDay(); // 0=Sun
+  return d === 0 || d === 6 ? null : d; // 1-5
+}
+
+async function loadMenu() {
+  try {
+    const data = await API.get('/menu/');
+    const list = data.results || data;
+    list.forEach(m => menuData[m.day] = m);
+    renderMenuTable();
+    renderTodayCard();
+    buildFormDays();
+  } catch(e) { toast('Failed to load menu', 'error'); }
+}
+
+function renderTodayCard() {
+  const dayNum = todayDayNum();
+  const el = document.getElementById('today-menu-card');
+  if (!dayNum) { el.innerHTML = `<div class="card" style="background:linear-gradient(135deg,#F8FAFC,#EDE9FE);border:1.5px dashed var(--purple)"><p style="text-align:center;color:var(--text-muted);padding:12px">🎉 It's the weekend — no menu today!</p></div>`; return; }
+
+  const m = menuData[dayNum];
+  const dayObj = DAYS.find(d => d.id === dayNum);
+  if (!m) { el.innerHTML = `<div class="card"><p style="text-align:center;color:var(--text-muted)">No menu set for today. Click <strong>Edit Menu</strong> to add one.</p></div>`; return; }
+
+  el.innerHTML = `
+    <div class="card" style="background:linear-gradient(135deg,#FFF0F0,#FFF5FF);border:1.5px solid var(--primary)">
+      <div class="card-header" style="margin-bottom:16px">
+        <span class="card-title">📍 Today's Menu — ${dayObj.emoji} ${dayObj.name}</span>
+        <span class="badge badge-red">Today</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px">
+        ${[['🍳','Breakfast',m.breakfast],['🍲','Lunch',m.lunch],['🍎','Snack',m.snack],m.dinner?['🍵','Dinner',m.dinner]:null].filter(Boolean).map(([icon,label,val])=>`
+          <div style="background:white;border-radius:12px;padding:14px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,0.05)">
+            <div style="font-size:28px;margin-bottom:6px">${icon}</div>
+            <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-muted);margin-bottom:4px">${label}</div>
+            <div style="font-size:14px;font-weight:700">${val}</div>
+          </div>`).join('')}
+      </div>
+    </div>`;
+}
+
+function renderMenuTable() {
+  const tbody = document.getElementById('menu-tbody');
+  const todayN = todayDayNum();
+
+  tbody.innerHTML = DAYS.map(d => {
+    const m = menuData[d.id];
+    const isToday = d.id === todayN;
+    return `
+      <tr class="${isToday ? 'today' : ''}">
+        <td>
+          <span class="day-tag" style="background:${DAY_COLORS[d.id-1]};color:${DAY_BORDER[d.id-1]}">
+            ${d.emoji} ${d.name}
+          </span>
+          ${isToday ? '<span class="badge badge-red" style="margin-left:6px">Today</span>' : ''}
+        </td>
+        <td><div class="meal-item">🍳 ${m ? m.breakfast : '<span style="color:var(--border)">—</span>'}</div></td>
+        <td><div class="meal-item">🍲 ${m ? m.lunch    : '<span style="color:var(--border)">—</span>'}</div></td>
+        <td><div class="meal-item">🍎 ${m ? m.snack    : '<span style="color:var(--border)">—</span>'}</div></td>
+        <td><div class="meal-item">🍵 ${m && m.dinner ? m.dinner : '<span style="color:var(--border)">—</span>'}</div></td>
+      </tr>`;
+  }).join('');
+}
+
+function buildFormDays() {
+  const container = document.getElementById('menu-form-days');
+  container.innerHTML = DAYS.map(d => {
+    const m = menuData[d.id] || {};
+    return `
+      <div style="margin-bottom:20px;padding:16px;background:${DAY_COLORS[d.id-1]};border-radius:12px;border-left:4px solid ${DAY_BORDER[d.id-1]}">
+        <div style="font-weight:800;font-size:15px;margin-bottom:12px">${d.emoji} ${d.name}</div>
+        <input type="hidden" name="day-id-${d.id}" value="${m.id || ''}">
+        <div class="form-grid" style="gap:10px">
+          <div class="form-group">
+            <label class="form-label">🍳 Breakfast</label>
+            <input type="text" class="form-control" id="m-${d.id}-breakfast" value="${m.breakfast || ''}" placeholder="e.g. Oatmeal with fruits">
+          </div>
+          <div class="form-group">
+            <label class="form-label">🍲 Lunch</label>
+            <input type="text" class="form-control" id="m-${d.id}-lunch" value="${m.lunch || ''}" placeholder="e.g. Rice soup, salad">
+          </div>
+          <div class="form-group">
+            <label class="form-label">🍎 Snack</label>
+            <input type="text" class="form-control" id="m-${d.id}-snack" value="${m.snack || ''}" placeholder="e.g. Apple, crackers">
+          </div>
+          <div class="form-group">
+            <label class="form-label">🍵 Dinner (optional)</label>
+            <input type="text" class="form-control" id="m-${d.id}-dinner" value="${m.dinner || ''}" placeholder="e.g. Pasta">
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+document.getElementById('form-menu').addEventListener('submit', async e => {
+  e.preventDefault();
+  let successCount = 0;
+  for (const d of DAYS) {
+    const breakfast = document.getElementById(`m-${d.id}-breakfast`).value.trim();
+    const lunch     = document.getElementById(`m-${d.id}-lunch`).value.trim();
+    const snack     = document.getElementById(`m-${d.id}-snack`).value.trim();
+    const dinner    = document.getElementById(`m-${d.id}-dinner`).value.trim();
+    if (!breakfast || !lunch || !snack) continue;
+
+    const payload = { day: d.id, breakfast, lunch, snack, dinner };
+    try {
+      const existing = menuData[d.id];
+      if (existing) await API.put(`/menu/${existing.id}/`, payload);
+      else           await API.post('/menu/', payload);
+      successCount++;
+    } catch(err) { console.error(`Error saving ${d.name}`, err); }
+  }
+
+  toast(`Menu saved for ${successCount} day(s) ✓`);
+  closeModal('modal-menu');
+  menuData = {};
+  loadMenu();
+});
+
+loadMenu();
+</script>
+{% endblock %}

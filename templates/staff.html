@@ -1,0 +1,182 @@
+{% extends 'base.html' %}
+{% block title %}Staff{% endblock %}
+{% block topbar_title %}<span>Staff</span> Directory{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Staff Directory 👩‍🏫</h1><p>View and manage all kindergarten staff members.</p></div>
+  <button class="btn btn-primary" onclick="openModal('modal-staff')">+ Add Staff</button>
+</div>
+
+<div class="filter-bar">
+  <div class="search-box">
+    <span class="search-icon">🔍</span>
+    <input type="text" id="search-staff" placeholder="Search by name…" oninput="filterStaff()">
+  </div>
+  <select class="form-control" id="filter-role" onchange="filterStaff()" style="width:auto">
+    <option value="">All Roles</option>
+    <option value="teacher">Teacher</option>
+    <option value="assistant">Assistant</option>
+    <option value="nurse">Nurse</option>
+    <option value="cook">Cook</option>
+    <option value="director">Director</option>
+    <option value="security">Security</option>
+  </select>
+</div>
+
+<div id="staff-count" style="font-size:13px;color:var(--text-muted);font-weight:600;margin-bottom:16px"></div>
+
+<div id="staff-container">
+  <div class="loading"><div class="spinner"></div> Loading staff…</div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modal-staff">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-staff-title">Add Staff Member</span>
+      <button class="modal-close" onclick="closeModal('modal-staff')">✕</button>
+    </div>
+    <form id="form-staff">
+      <input type="hidden" id="staff-id">
+      <div class="form-grid">
+        <div class="form-group full">
+          <label class="form-label">Full Name *</label>
+          <input type="text" class="form-control" id="s-name" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Role *</label>
+          <select class="form-control" id="s-role" required>
+            <option value="">Select role…</option>
+            <option value="director">Director</option>
+            <option value="teacher">Teacher</option>
+            <option value="assistant">Assistant</option>
+            <option value="nurse">Nurse</option>
+            <option value="cook">Cook</option>
+            <option value="security">Security</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Joined Date</label>
+          <input type="date" class="form-control" id="s-joined">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Phone</label>
+          <input type="text" class="form-control" id="s-phone">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email</label>
+          <input type="email" class="form-control" id="s-email">
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Notes</label>
+          <textarea class="form-control" id="s-notes" rows="2"></textarea>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-staff')">Cancel</button>
+        <button type="submit" class="btn btn-primary">💾 Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let allStaff = [];
+
+const roleEmoji = { teacher:'👩‍🏫', assistant:'🧑‍🤝‍🧑', nurse:'👩‍⚕️', cook:'👨‍🍳', director:'👔', security:'💂' };
+
+async function loadStaff() {
+  try {
+    const data = await API.get('/staff/');
+    allStaff = data.results || data;
+    renderStaff(allStaff);
+  } catch(e) { toast('Failed to load staff', 'error'); }
+}
+
+function renderStaff(list) {
+  const container = document.getElementById('staff-container');
+  const countEl   = document.getElementById('staff-count');
+  countEl.textContent = `Showing ${list.length} staff member${list.length !== 1 ? 's' : ''}`;
+
+  if (!list.length) {
+    container.innerHTML = `<div class="empty-state"><div class="empty-icon">👩‍🏫</div><h3>No staff found</h3><p>Add your first team member.</p></div>`;
+    return;
+  }
+
+  container.innerHTML = `<div class="staff-grid">${list.map(s => `
+    <div class="staff-card">
+      <div class="avatar avatar-lg" style="background:${avatarColor(s.full_name)}">${initials(s.full_name)}</div>
+      <h3>${s.full_name}</h3>
+      <div class="role-badge">${roleBadge(s.role)} <span style="font-size:20px">${roleEmoji[s.role] || '👤'}</span></div>
+      <div class="contact-info">
+        ${s.phone  ? `<span>📞 ${s.phone}</span>` : ''}
+        ${s.email  ? `<span>✉️ ${s.email}</span>` : ''}
+        ${s.joined_date ? `<span>📅 Since ${formatDate(s.joined_date)}</span>` : ''}
+      </div>
+      ${s.notes ? `<p style="font-size:12px;color:var(--text-muted);margin-top:10px;font-style:italic">${s.notes}</p>` : ''}
+      <div class="staff-card-actions">
+        <button class="btn btn-secondary btn-sm" onclick="editStaff(${s.id})">✏️ Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteStaff(${s.id},'${s.full_name}')">🗑</button>
+      </div>
+    </div>`).join('')}</div>`;
+}
+
+function filterStaff() {
+  const q = document.getElementById('search-staff').value.toLowerCase();
+  const r = document.getElementById('filter-role').value;
+  let filtered = allStaff;
+  if (q) filtered = filtered.filter(s => s.full_name.toLowerCase().includes(q));
+  if (r) filtered = filtered.filter(s => s.role === r);
+  renderStaff(filtered);
+}
+
+function editStaff(id) {
+  const s = allStaff.find(x => x.id === id);
+  if (!s) return;
+  document.getElementById('modal-staff-title').textContent = 'Edit Staff Member';
+  document.getElementById('staff-id').value  = s.id;
+  document.getElementById('s-name').value    = s.full_name;
+  document.getElementById('s-role').value    = s.role;
+  document.getElementById('s-phone').value   = s.phone || '';
+  document.getElementById('s-email').value   = s.email || '';
+  document.getElementById('s-joined').value  = s.joined_date || '';
+  document.getElementById('s-notes').value   = s.notes || '';
+  openModal('modal-staff');
+}
+
+async function deleteStaff(id, name) {
+  if (!confirm(`Remove ${name} from staff?`)) return;
+  try {
+    await API.delete(`/staff/${id}/`);
+    toast(`${name} removed`);
+    loadStaff();
+  } catch(e) { toast('Failed to delete', 'error'); }
+}
+
+document.getElementById('form-staff').addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = document.getElementById('staff-id').value;
+  const data = {
+    full_name:   document.getElementById('s-name').value,
+    role:        document.getElementById('s-role').value,
+    phone:       document.getElementById('s-phone').value,
+    email:       document.getElementById('s-email').value,
+    joined_date: document.getElementById('s-joined').value || null,
+    notes:       document.getElementById('s-notes').value,
+  };
+  try {
+    if (id) { await API.put(`/staff/${id}/`, data); toast('Staff member updated ✓'); }
+    else     { await API.post('/staff/', data);     toast('Staff member added ✓'); }
+    closeModal('modal-staff');
+    document.getElementById('staff-id').value = '';
+    document.getElementById('modal-staff-title').textContent = 'Add Staff Member';
+    loadStaff();
+  } catch(e) { toast('Error saving', 'error'); }
+});
+
+loadStaff();
+</script>
+{% endblock %}

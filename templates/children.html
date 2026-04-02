@@ -1,0 +1,201 @@
+{% extends 'base.html' %}
+{% block title %}Children{% endblock %}
+{% block topbar_title %}<span>Children</span> Registry{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Children 👶</h1><p>Manage enrolled children and their information.</p></div>
+  <button class="btn btn-primary" onclick="openModal('modal-add-child')">+ Add Child</button>
+</div>
+
+<div class="card">
+  <div class="filter-bar">
+    <div class="search-box">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="search-children" placeholder="Search by name or parent…" oninput="filterTable()">
+    </div>
+    <select class="form-control" id="filter-group" onchange="filterTable()" style="width:auto">
+      <option value="">All Groups</option>
+    </select>
+  </div>
+
+  <div class="table-wrapper">
+    <table id="children-table">
+      <thead>
+        <tr>
+          <th>Child</th><th>Age</th><th>Group</th><th>Parent</th><th>Phone</th><th>Enrolled</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="children-tbody">
+        <tr><td colspan="7"><div class="loading"><div class="spinner"></div> Loading…</div></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add/Edit Modal -->
+<div class="modal-overlay" id="modal-add-child">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-child-title">Add New Child</span>
+      <button class="modal-close" onclick="closeModal('modal-add-child')">✕</button>
+    </div>
+    <form id="form-child">
+      <input type="hidden" id="child-id">
+      <div class="form-grid">
+        <div class="form-group full">
+          <label class="form-label">Full Name *</label>
+          <input type="text" class="form-control" id="child-name" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Date of Birth *</label>
+          <input type="date" class="form-control" id="child-birth" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Group</label>
+          <select class="form-control" id="child-group-sel">
+            <option value="">— No Group —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Parent / Guardian Name *</label>
+          <input type="text" class="form-control" id="child-parent" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Parent Phone *</label>
+          <input type="text" class="form-control" id="child-phone" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Parent Email</label>
+          <input type="email" class="form-control" id="child-email">
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Address</label>
+          <input type="text" class="form-control" id="child-address">
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Notes</label>
+          <textarea class="form-control" id="child-notes"></textarea>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-add-child')">Cancel</button>
+        <button type="submit" class="btn btn-primary">💾 Save Child</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let allChildren = [];
+
+async function loadChildren() {
+  try {
+    const data = await API.get('/children/');
+    allChildren = data.results || data;
+    renderTable(allChildren);
+  } catch(e) { toast('Failed to load children', 'error'); }
+}
+
+async function loadGroupsForFilter() {
+  try {
+    const groups = await API.get('/groups/');
+    const list = groups.results || groups;
+    const sel1 = document.getElementById('filter-group');
+    const sel2 = document.getElementById('child-group-sel');
+    list.forEach(g => {
+      sel1.innerHTML += `<option value="${g.id}">${g.name}</option>`;
+      sel2.innerHTML += `<option value="${g.id}">${g.name}</option>`;
+    });
+  } catch(e) {}
+}
+
+function renderTable(data) {
+  const tbody = document.getElementById('children-tbody');
+  if (!data.length) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state"><div class="empty-icon">👶</div><h3>No children found</h3><p>Add your first child to get started.</p></div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = data.map(c => `
+    <tr>
+      <td>
+        <div class="child-row-name">
+          <div class="avatar avatar-sm" style="background:${avatarColor(c.full_name)}">${initials(c.full_name)}</div>
+          <span style="font-weight:700">${c.full_name}</span>
+        </div>
+      </td>
+      <td>${c.age} yrs</td>
+      <td>${c.group_name ? `<span class="badge badge-blue">${c.group_name}</span>` : '<span class="badge badge-gray">—</span>'}</td>
+      <td>${c.parent_name}</td>
+      <td><a href="tel:${c.parent_phone}" style="color:var(--primary);font-weight:600">${c.parent_phone}</a></td>
+      <td>${formatDate(c.enrolled_date)}</td>
+      <td>
+        <button class="btn btn-secondary btn-sm btn-icon" onclick="editChild(${c.id})" title="Edit">✏️</button>
+        <button class="btn btn-danger btn-sm btn-icon" onclick="deleteChild(${c.id},'${c.full_name}')" title="Remove">🗑</button>
+      </td>
+    </tr>`).join('');
+}
+
+function filterTable() {
+  const q = document.getElementById('search-children').value.toLowerCase();
+  const g = document.getElementById('filter-group').value;
+  let filtered = allChildren;
+  if (q) filtered = filtered.filter(c => c.full_name.toLowerCase().includes(q) || c.parent_name.toLowerCase().includes(q));
+  if (g) filtered = filtered.filter(c => String(c.group) === g);
+  renderTable(filtered);
+}
+
+async function editChild(id) {
+  const c = allChildren.find(x => x.id === id);
+  if (!c) return;
+  document.getElementById('modal-child-title').textContent = 'Edit Child';
+  document.getElementById('child-id').value       = c.id;
+  document.getElementById('child-name').value     = c.full_name;
+  document.getElementById('child-birth').value    = c.birth_date;
+  document.getElementById('child-group-sel').value= c.group || '';
+  document.getElementById('child-parent').value   = c.parent_name;
+  document.getElementById('child-phone').value    = c.parent_phone;
+  document.getElementById('child-email').value    = c.parent_email || '';
+  document.getElementById('child-address').value  = c.address || '';
+  document.getElementById('child-notes').value    = c.notes || '';
+  openModal('modal-add-child');
+}
+
+async function deleteChild(id, name) {
+  if (!confirm(`Remove ${name} from the registry?`)) return;
+  try {
+    await API.delete(`/children/${id}/`);
+    toast(`${name} removed`);
+    loadChildren();
+  } catch(e) { toast('Failed to remove child', 'error'); }
+}
+
+document.getElementById('form-child').addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = document.getElementById('child-id').value;
+  const data = {
+    full_name:    document.getElementById('child-name').value,
+    birth_date:   document.getElementById('child-birth').value,
+    group:        document.getElementById('child-group-sel').value || null,
+    parent_name:  document.getElementById('child-parent').value,
+    parent_phone: document.getElementById('child-phone').value,
+    parent_email: document.getElementById('child-email').value,
+    address:      document.getElementById('child-address').value,
+    notes:        document.getElementById('child-notes').value,
+  };
+  try {
+    if (id) { await API.put(`/children/${id}/`, data); toast('Child updated ✓'); }
+    else     { await API.post('/children/', data);     toast('Child added ✓'); }
+    closeModal('modal-add-child');
+    document.getElementById('child-id').value = '';
+    document.getElementById('modal-child-title').textContent = 'Add New Child';
+    loadChildren();
+  } catch(e) { toast('Error saving child', 'error'); }
+});
+
+loadGroupsForFilter();
+loadChildren();
+</script>
+{% endblock %}

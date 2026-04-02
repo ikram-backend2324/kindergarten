@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% block title %}Announcements{% endblock %}
+{% block topbar_title %}<span>Announcements</span> Board{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Announcements 📢</h1><p>Share news and updates with parents and staff.</p></div>
+  <button class="btn btn-primary" onclick="openModal('modal-ann')">+ New Announcement</button>
+</div>
+
+<div id="ann-list">
+  <div class="loading"><div class="spinner"></div> Loading…</div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modal-ann">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-ann-title">New Announcement</span>
+      <button class="modal-close" onclick="closeModal('modal-ann')">✕</button>
+    </div>
+    <form id="form-ann">
+      <input type="hidden" id="ann-id">
+      <div class="form-grid">
+        <div class="form-group full">
+          <label class="form-label">Title *</label>
+          <input type="text" class="form-control" id="ann-title-input" placeholder="Announcement title…" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Author</label>
+          <input type="text" class="form-control" id="ann-author" value="Administration">
+        </div>
+        <div class="form-group" style="align-items:flex-start;padding-top:24px">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;font-size:14px">
+            <input type="checkbox" id="ann-pinned" style="width:18px;height:18px;accent-color:var(--accent-dark)">
+            📌 Pin this announcement
+          </label>
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Message *</label>
+          <textarea class="form-control" id="ann-body" rows="5" placeholder="Write your announcement…" required></textarea>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-ann')">Cancel</button>
+        <button type="submit" class="btn btn-primary">📢 Publish</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let allAnn = [];
+
+async function loadAnnouncements() {
+  try {
+    const data = await API.get('/announcements/');
+    allAnn = data.results || data;
+    renderAnn(allAnn);
+  } catch(e) { toast('Failed to load announcements', 'error'); }
+}
+
+function timeAgo(dateStr) {
+  const d   = new Date(dateStr);
+  const now = new Date();
+  const diff = Math.floor((now - d) / 1000);
+  if (diff < 60)     return 'just now';
+  if (diff < 3600)   return `${Math.floor(diff/60)}m ago`;
+  if (diff < 86400)  return `${Math.floor(diff/3600)}h ago`;
+  if (diff < 604800) return `${Math.floor(diff/86400)}d ago`;
+  return formatDate(dateStr);
+}
+
+function renderAnn(list) {
+  const el = document.getElementById('ann-list');
+  if (!list.length) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-icon">📢</div><h3>No announcements yet</h3><p>Publish your first announcement to keep everyone informed.</p></div>`;
+    return;
+  }
+  el.innerHTML = `<div class="announcement-list">${list.map(a => `
+    <div class="announcement-card ${a.is_pinned ? 'pinned' : ''}">
+      <div class="ann-header">
+        <div>
+          <h3>${a.is_pinned ? '📌 ' : ''}${a.title}</h3>
+          <div class="ann-meta">✍️ ${a.author} &nbsp;·&nbsp; 🕐 ${timeAgo(a.created_at)}</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-shrink:0">
+          <button class="btn btn-secondary btn-sm btn-icon" onclick="editAnn(${a.id})" title="Edit">✏️</button>
+          <button class="btn btn-danger btn-sm btn-icon" onclick="deleteAnn(${a.id},'${escapeHtml(a.title)}')" title="Delete">🗑</button>
+        </div>
+      </div>
+      <p>${a.body}</p>
+    </div>`).join('')}</div>`;
+}
+
+function escapeHtml(str) {
+  return str.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+}
+
+function editAnn(id) {
+  const a = allAnn.find(x => x.id === id);
+  if (!a) return;
+  document.getElementById('modal-ann-title').textContent = 'Edit Announcement';
+  document.getElementById('ann-id').value           = a.id;
+  document.getElementById('ann-title-input').value  = a.title;
+  document.getElementById('ann-author').value       = a.author;
+  document.getElementById('ann-pinned').checked     = a.is_pinned;
+  document.getElementById('ann-body').value         = a.body;
+  openModal('modal-ann');
+}
+
+async function deleteAnn(id, title) {
+  if (!confirm(`Delete "${title}"?`)) return;
+  try {
+    await API.delete(`/announcements/${id}/`);
+    toast('Announcement deleted');
+    loadAnnouncements();
+  } catch(e) { toast('Failed to delete', 'error'); }
+}
+
+document.getElementById('form-ann').addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = document.getElementById('ann-id').value;
+  const data = {
+    title:     document.getElementById('ann-title-input').value,
+    author:    document.getElementById('ann-author').value,
+    is_pinned: document.getElementById('ann-pinned').checked,
+    body:      document.getElementById('ann-body').value,
+  };
+  try {
+    if (id) { await API.put(`/announcements/${id}/`, data); toast('Announcement updated ✓'); }
+    else     { await API.post('/announcements/', data);     toast('Announcement published ✓'); }
+    closeModal('modal-ann');
+    document.getElementById('ann-id').value = '';
+    document.getElementById('modal-ann-title').textContent = 'New Announcement';
+    loadAnnouncements();
+  } catch(e) { toast('Error saving', 'error'); }
+});
+
+loadAnnouncements();
+</script>
+{% endblock %}

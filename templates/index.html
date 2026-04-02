@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+{% block topbar_title %}<span>Kinder</span>Care — Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Good Morning! 👋</h1>
+    <p>Here's what's happening at your kindergarten today.</p>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="stats-grid" id="stats-grid">
+  <div class="stat-card" style="--card-color:var(--primary)">
+    <div class="stat-icon icon-red">👶</div>
+    <div class="stat-info"><h3 id="s-children">—</h3><p>Total Children</p></div>
+  </div>
+  <div class="stat-card" style="--card-color:var(--secondary)">
+    <div class="stat-icon icon-teal">👩‍🏫</div>
+    <div class="stat-info"><h3 id="s-staff">—</h3><p>Staff Members</p></div>
+  </div>
+  <div class="stat-card" style="--card-color:var(--purple)">
+    <div class="stat-icon icon-purple">🧩</div>
+    <div class="stat-info"><h3 id="s-groups">—</h3><p>Active Groups</p></div>
+  </div>
+  <div class="stat-card" style="--card-color:var(--green)">
+    <div class="stat-icon icon-green">✅</div>
+    <div class="stat-info"><h3 id="s-present">—</h3><p>Present Today</p></div>
+  </div>
+  <div class="stat-card" style="--card-color:var(--accent-dark)">
+    <div class="stat-icon icon-yellow">📊</div>
+    <div class="stat-info"><h3 id="s-rate">—%</h3><p>Attendance Rate</p></div>
+  </div>
+</div>
+
+<!-- Grid -->
+<div class="dashboard-grid">
+  <!-- Recent Children -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Recent Enrollments 👶</span>
+      <a href="/children/" class="btn btn-secondary btn-sm">View All</a>
+    </div>
+    <div id="recent-children">
+      <div class="loading"><div class="spinner"></div> Loading…</div>
+    </div>
+  </div>
+
+  <!-- Recent Announcements -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Latest Announcements 📢</span>
+      <a href="/announcements/" class="btn btn-secondary btn-sm">View All</a>
+    </div>
+    <div id="recent-announcements">
+      <div class="loading"><div class="spinner"></div> Loading…</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function loadDashboard() {
+  try {
+    const stats = await API.get('/dashboard/');
+    document.getElementById('s-children').textContent = stats.total_children;
+    document.getElementById('s-staff').textContent    = stats.total_staff;
+    document.getElementById('s-groups').textContent   = stats.total_groups;
+    document.getElementById('s-present').textContent  = stats.present_today;
+    document.getElementById('s-rate').textContent     = stats.attendance_rate + '%';
+  } catch(e) { console.error(e); }
+
+  try {
+    const children = await API.get('/children/');
+    const el = document.getElementById('recent-children');
+    const recent = children.results ? children.results.slice(0,5) : children.slice(0,5);
+    if (!recent.length) { el.innerHTML = '<div class="empty-state"><div class="empty-icon">👶</div><p>No children enrolled yet</p></div>'; return; }
+    el.innerHTML = recent.map(c => `
+      <div class="recent-item">
+        <div class="avatar" style="background:${avatarColor(c.full_name)}">${initials(c.full_name)}</div>
+        <div class="ri-info">
+          <div class="ri-name">${c.full_name}</div>
+          <div class="ri-meta">${c.group_name || 'No group'} · Age ${c.age}</div>
+        </div>
+        <span class="badge badge-green">Active</span>
+      </div>`).join('');
+  } catch(e) { console.error(e); }
+
+  try {
+    const anns = await API.get('/announcements/');
+    const el = document.getElementById('recent-announcements');
+    const list = anns.results ? anns.results.slice(0,4) : anns.slice(0,4);
+    if (!list.length) { el.innerHTML = '<div class="empty-state"><div class="empty-icon">📢</div><p>No announcements yet</p></div>'; return; }
+    el.innerHTML = list.map(a => `
+      <div class="recent-item">
+        <div class="avatar" style="background:linear-gradient(135deg,#FF6B6B,#FF8E8E)">📢</div>
+        <div class="ri-info">
+          <div class="ri-name">${a.title} ${a.is_pinned ? '📌' : ''}</div>
+          <div class="ri-meta">${a.author} · ${formatDate(a.created_at)}</div>
+        </div>
+      </div>`).join('');
+  } catch(e) { console.error(e); }
+}
+
+loadDashboard();
+</script>
+{% endblock %}

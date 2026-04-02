@@ -1,0 +1,137 @@
+{% extends 'base.html' %}
+{% block title %}Groups{% endblock %}
+{% block topbar_title %}<span>Groups</span> Management{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Groups 🧩</h1><p>Organize children into age-appropriate groups.</p></div>
+  <button class="btn btn-primary" onclick="openModal('modal-group')">+ New Group</button>
+</div>
+
+<div id="groups-container">
+  <div class="loading"><div class="spinner"></div> Loading groups…</div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modal-group">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-group-title">New Group</span>
+      <button class="modal-close" onclick="closeModal('modal-group')">✕</button>
+    </div>
+    <form id="form-group">
+      <input type="hidden" id="group-id">
+      <div class="form-grid">
+        <div class="form-group full">
+          <label class="form-label">Group Name *</label>
+          <input type="text" class="form-control" id="g-name" placeholder="e.g. Sunflowers" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Age Range *</label>
+          <input type="text" class="form-control" id="g-age" placeholder="e.g. 3–4 years" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Capacity</label>
+          <input type="number" class="form-control" id="g-capacity" value="20" min="1">
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Description</label>
+          <textarea class="form-control" id="g-desc" rows="3"></textarea>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-group')">Cancel</button>
+        <button type="submit" class="btn btn-primary">💾 Save Group</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const groupEmojis = ['🌻','🦋','🌈','⭐','🐝','🌸','🦁','🐬'];
+const groupColors  = ['var(--primary)','var(--secondary)','var(--purple)','var(--orange)','var(--blue)','var(--green)','#F472B6','var(--accent-dark)'];
+
+let allGroups = [];
+
+async function loadGroups() {
+  try {
+    const data = await API.get('/groups/');
+    allGroups = data.results || data;
+    renderGroups(allGroups);
+  } catch(e) { toast('Failed to load groups', 'error'); }
+}
+
+function renderGroups(groups) {
+  const container = document.getElementById('groups-container');
+  if (!groups.length) {
+    container.innerHTML = `<div class="empty-state"><div class="empty-icon">🧩</div><h3>No groups yet</h3><p>Create your first group to start organizing children.</p></div>`;
+    return;
+  }
+  container.innerHTML = `<div class="group-grid">${groups.map((g, i) => {
+    const emoji = groupEmojis[i % groupEmojis.length];
+    const color = groupColors[i % groupColors.length];
+    const pct   = Math.min((g.member_count / g.capacity) * 100, 100);
+    return `
+    <div class="group-card">
+      <div class="group-card-icon" style="background:${color}22; color:${color}">${emoji}</div>
+      <h3>${g.name}</h3>
+      <div class="age">🎂 ${g.age_range}</div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${pct}%; background:linear-gradient(90deg, ${color}, ${color}cc)"></div></div>
+      <div class="progress-label">
+        <span>👶 ${g.member_count} children</span>
+        <span>Max ${g.capacity}</span>
+      </div>
+      ${g.description ? `<p style="font-size:13px;color:var(--text-muted);margin-top:12px">${g.description}</p>` : ''}
+      <div style="display:flex;gap:8px;margin-top:16px">
+        <button class="btn btn-secondary btn-sm" onclick="editGroup(${g.id})" style="flex:1">✏️ Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteGroup(${g.id},'${g.name}')">🗑</button>
+      </div>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function editGroup(id) {
+  const g = allGroups.find(x => x.id === id);
+  if (!g) return;
+  document.getElementById('modal-group-title').textContent = 'Edit Group';
+  document.getElementById('group-id').value   = g.id;
+  document.getElementById('g-name').value     = g.name;
+  document.getElementById('g-age').value      = g.age_range;
+  document.getElementById('g-capacity').value = g.capacity;
+  document.getElementById('g-desc').value     = g.description || '';
+  openModal('modal-group');
+}
+
+async function deleteGroup(id, name) {
+  if (!confirm(`Delete group "${name}"?`)) return;
+  try {
+    await API.delete(`/groups/${id}/`);
+    toast(`Group "${name}" deleted`);
+    loadGroups();
+  } catch(e) { toast('Cannot delete group', 'error'); }
+}
+
+document.getElementById('form-group').addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = document.getElementById('group-id').value;
+  const data = {
+    name:       document.getElementById('g-name').value,
+    age_range:  document.getElementById('g-age').value,
+    capacity:   parseInt(document.getElementById('g-capacity').value),
+    description:document.getElementById('g-desc').value,
+  };
+  try {
+    if (id) { await API.put(`/groups/${id}/`, data); toast('Group updated ✓'); }
+    else     { await API.post('/groups/', data);     toast('Group created ✓'); }
+    closeModal('modal-group');
+    document.getElementById('group-id').value = '';
+    document.getElementById('modal-group-title').textContent = 'New Group';
+    loadGroups();
+  } catch(e) { toast('Error saving group', 'error'); }
+});
+
+loadGroups();
+</script>
+{% endblock %}

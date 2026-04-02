@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+{% block title %}Attendance{% endblock %}
+{% block topbar_title %}<span>Attendance</span> Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Attendance ✅</h1><p>Track daily attendance for all children.</p></div>
+  <button class="btn btn-primary" onclick="saveAttendance()">💾 Save Attendance</button>
+</div>
+
+<!-- Controls -->
+<div class="card" style="margin-bottom:20px">
+  <div class="attendance-controls">
+    <div class="form-group" style="flex-direction:row;align-items:center;gap:10px;margin:0">
+      <label class="form-label" style="white-space:nowrap;margin:0">📅 Date:</label>
+      <input type="date" class="form-control" id="att-date" style="width:auto" onchange="loadAttendance()">
+    </div>
+    <div class="form-group" style="flex-direction:row;align-items:center;gap:10px;margin:0">
+      <label class="form-label" style="white-space:nowrap;margin:0">🧩 Group:</label>
+      <select class="form-control" id="att-group" style="width:auto" onchange="loadAttendance()">
+        <option value="">All Groups</option>
+      </select>
+    </div>
+    <div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button class="btn btn-secondary btn-sm" onclick="markAll('present')">✓ All Present</button>
+      <button class="btn btn-secondary btn-sm" onclick="markAll('absent')">✗ All Absent</button>
+    </div>
+  </div>
+
+  <!-- Summary bar -->
+  <div id="att-summary" style="display:flex;gap:16px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--border);font-size:13px;font-weight:700"></div>
+</div>
+
+<!-- Attendance list -->
+<div class="card">
+  <div id="att-list">
+    <div class="loading"><div class="spinner"></div> Loading…</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// attendance state: { childId: status }
+let attState  = {};
+let childList = [];
+
+// set today's date by default
+document.getElementById('att-date').value = new Date().toISOString().split('T')[0];
+
+async function loadGroups() {
+  try {
+    const data = await API.get('/groups/');
+    const groups = data.results || data;
+    const sel = document.getElementById('att-group');
+    groups.forEach(g => sel.innerHTML += `<option value="${g.id}">${g.name}</option>`);
+  } catch(e) {}
+}
+
+async function loadAttendance() {
+  const date    = document.getElementById('att-date').value;
+  const groupId = document.getElementById('att-group').value;
+  if (!date) return;
+
+  // reset
+  attState  = {};
+  childList = [];
+
+  const listEl = document.getElementById('att-list');
+  listEl.innerHTML = '<div class="loading"><div class="spinner"></div> Loading…</div>';
+
+  try {
+    // load children
+    let url = '/children/';
+    if (groupId) url += `?group=${groupId}`;
+    const cData  = await API.get(url);
+    childList    = cData.results || cData;
+
+    // load existing attendance for this date
+    let attUrl = `/attendance/?date=${date}`;
+    if (groupId) attUrl += `&group=${groupId}`;
+    const attData = await API.get(attUrl);
+    const existing = attData.results || attData;
+
+    // build state: default all to 'present'
+    childList.forEach(c => attState[c.id] = 'present');
+    existing.forEach(a => { attState[a.child] = a.status; });
+
+    renderAttList();
+  } catch(e) { toast('Failed to load attendance', 'error'); }
+}
+
+function renderAttList() {
+  const listEl = document.getElementById('att-list');
+
+  if (!childList.length) {
+    listEl.innerHTML = `<div class="empty-state"><div class="empty-icon">👶</div><h3>No children found</h3><p>Enroll children or select a different group.</p></div>`;
+    updateSummary();
+    return;
+  }
+
+  listEl.innerHTML = childList.map(c => {
+    const status = attState[c.id] || 'present';
+    return `
+    <div class="att-row ${status}" id="att-row-${c.id}">
+      <div class="avatar avatar-sm" style="background:${avatarColor(c.full_name)}">${initials(c.full_name)}</div>
+      <div style="flex:1">
+        <div class="att-name">${c.full_name}</div>
+        <div class="att-group">${c.group_name || 'No group'} · Age ${c.age}</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${['present','absent','sick','vacation'].map(s => `
+          <button class="btn btn-sm ${status === s ? 'btn-primary' : 'btn-secondary'}"
+                  id="btn-${c.id}-${s}"
+                  onclick="setStatus(${c.id}, '${s}')">
+            ${statusLabel(s)}
+          </button>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
+
+  updateSummary();
+}
+
+function statusLabel(s) {
+  return { present:'✓ Present', absent:'✗ Absent', sick:'🤒 Sick', vacation:'🏖 Vacation' }[s] || s;
+}
+
+function setStatus(childId, status) {
+  attState[childId] = status;
+  const row = document.getElementById(`att-row-${childId}`);
+  row.className = `att-row ${status}`;
+
+  // update button styles
+  ['present','absent','sick','vacation'].forEach(s => {
+    const btn = document.getElementById(`btn-${childId}-${s}`);
+    if (btn) btn.className = `btn btn-sm ${status === s ? 'btn-primary' : 'btn-secondary'}`;
+  });
+
+  updateSummary();
+}
+
+function markAll(status) {
+  childList.forEach(c => setStatus(c.id, status));
+}
+
+function updateSummary() {
+  const counts = { present:0, absent:0, sick:0, vacation:0 };
+  Object.values(attState).forEach(s => { if (counts[s] !== undefined) counts[s]++; });
+  const total = childList.length;
+  const rate  = total ? Math.round(counts.present / total * 100) : 0;
+
+  document.getElementById('att-summary').innerHTML = `
+    <span style="color:var(--green)">✓ Present: <strong>${counts.present}</strong></span>
+    <span style="color:var(--primary)">✗ Absent: <strong>${counts.absent}</strong></span>
+    <span style="color:var(--orange)">🤒 Sick: <strong>${counts.sick}</strong></span>
+    <span style="color:var(--blue)">🏖 Vacation: <strong>${counts.vacation}</strong></span>
+    <span style="margin-left:auto;color:var(--text-muted)">Attendance rate: <strong>${rate}%</strong></span>`;
+}
+
+async function saveAttendance() {
+  const date = document.getElementById('att-date').value;
+  if (!date) { toast('Please select a date', 'error'); return; }
+  if (!childList.length) { toast('No children to save', 'error'); return; }
+
+  const payload = childList.map(c => ({
+    child: c.id,
+    date,
+    status: attState[c.id] || 'present',
+  }));
+
+  try {
+    await API.post('/attendance/', payload);
+    toast('Attendance saved successfully ✓');
+  } catch(e) { toast('Failed to save attendance', 'error'); }
+}
+
+loadGroups();
+loadAttendance();
+</script>
+{% endblock %}
