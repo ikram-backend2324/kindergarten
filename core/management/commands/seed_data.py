@@ -3,6 +3,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 from datetime import date, timedelta
 from core.models import Group, Staff, Child, Announcement, Menu
+from django.contrib.auth import get_user_model
 
 
 class Command(BaseCommand):
@@ -68,3 +69,14 @@ class Command(BaseCommand):
             Menu.objects.get_or_create(day=md['day'], defaults=md)
 
         self.stdout.write(self.style.SUCCESS('✅ Database seeded successfully!'))
+        User = get_user_model()
+
+        if not User.objects.filter(username='admin').exists():
+            User.objects.create_superuser(
+                username='admin',
+                email='admin@example.com',
+                password='admin123'
+            )
+            self.stdout.write(self.style.SUCCESS('✅ Superuser created'))
+
+
